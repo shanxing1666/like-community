@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>鲜选社区 — 今日团购</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://unpkg.com/element-plus/dist/index.full.min.js"></script>
+<script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#e8e8e8;display:flex;justify-content:center;min-height:100vh;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+#app{width:100%;max-width:420px;min-height:100vh;background:#f5f5f5;position:relative;box-shadow:0 0 40px rgba(0,0,0,.15);overflow-x:hidden}
+.header{background:linear-gradient(135deg,#07a86e,#05c78b);color:#fff;padding:12px 16px 14px;position:sticky;top:0;z-index:100}
+.header-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px}
+.header-loc{opacity:.85;cursor:pointer;user-select:none}
+.header-loc::before{content:'📍 '}
+.header-actions{display:flex;gap:6px}
+.header-actions .el-button--small{--el-button-size:26px;font-size:11px;padding:2px 10px}
+.header-title{font-size:20px;font-weight:700;letter-spacing:1px}
+
+.cat-scroll{display:flex;overflow-x:auto;padding:8px 12px;background:#fff;position:sticky;top:86px;z-index:99;border-bottom:1px solid #eee;scrollbar-width:none}
+.cat-scroll::-webkit-scrollbar{display:none}
+.cat-tag{flex-shrink:0;margin-right:6px;cursor:pointer;user-select:none}
+
+.product-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 120px}
+.product-card{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.06);cursor:pointer;transition:transform .15s}
+.product-card:active{transform:scale(.97)}
+.product-img{width:100%;height:180px;display:flex;align-items:center;justify-content:center;font-size:72px;transition:transform .3s}
+.product-card:active .product-img{transform:scale(1.05)}
+.product-info{padding:10px}
+.product-name{font-size:14px;font-weight:500;color:#222;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
+.product-price{font-size:20px;font-weight:700;color:#e84a3d}
+.product-price::before{content:'¥';font-size:13px}
+.product-orig{font-size:11px;color:#bbb;text-decoration:line-through;margin-left:6px}
+
+.cart-bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:420px;background:#fff;border-top:1px solid #eee;padding:8px 16px;display:flex;align-items:center;gap:12px;z-index:200;box-shadow:0 -2px 12px rgba(0,0,0,.06)}
+.cart-icon{font-size:28px;cursor:pointer;width:44px;height:44px;background:#07a86e;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;position:relative;transition:transform .2s}
+.cart-icon:active{transform:scale(.9)}
+.cart-icon .el-badge{position:absolute;top:-4px;right:-6px}
+.cart-info{flex:1}
+.cart-total{font-size:18px;font-weight:700;color:#e84a3d}
+.cart-total::before{content:'¥';font-size:13px}
+.cart-hint{font-size:11px;color:#888}
+
+.fab-coupon{position:fixed;right:calc(50% - 202px);bottom:100px;z-index:190}
+
+.el-badge__content.is-fixed{position:absolute}
+
+.order-item{background:#fff;margin:8px 10px;border-radius:12px;padding:14px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.order-header{display:flex;justify-content:space-between;margin-bottom:6px}
+.order-no{font-size:11px;color:#888;font-family:monospace}
+.order-amount{font-size:16px;font-weight:700;color:#e84a3d;text-align:right}
+.order-amount::before{content:'¥';font-size:12px}
+.order-note{font-size:12px;color:#888;margin-top:4px}
+
+.section-title{font-size:13px;color:#888;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.coupon-card{display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;border-radius:10px;cursor:pointer;border:2px solid transparent;transition:all .15s}
+.coupon-card.selected{border-color:#07a86e;background:#e8f7f0}
+.coupon-card.claimed-card{opacity:.5;cursor:default}
+.coupon-card .c-emoji{font-size:28px;width:44px;text-align:center}
+.coupon-card .c-info{flex:1}
+.coupon-card .c-name{font-weight:600}
+.coupon-card .c-desc{font-size:11px;color:#888;margin-top:2px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <div class="header-top">
+      <span class="header-loc" @click="showProfile=true">📍 {{profile.address||'广州番禺区南村万博0101'}}</span>
+      <div class="header-actions">
+        <el-button size="small" round @click="openCouponCenter" v-if="user">🎫 领券</el-button>
+        <el-button size="small" round @click="switchToOrders" v-if="user">📋 订单</el-button>
+        <el-button size="small" round @click="openProfile">{{user?('👤 '+user.nickname):'👤 登录'}}</el-button>
+      </div>
+    </div>
+    <div class="header-title">鲜选社区 — 今日团购</div>
+  </div>
+
+  <div style="display:flex;background:#fff;border-bottom:1px solid #eee;position:sticky;top:86px;z-index:98">
+    <el-button text :style="{flex:1,color:tab==='home'?'#07a86e':'#888',fontWeight:tab==='home'?600:400}" @click="tab='home'">🏠 首页</el-button>
+    <el-button text :style="{flex:1,color:tab==='orders'?'#07a86e':'#888',fontWeight:tab==='orders'?600:400}" @click="switchToOrders">📋 我的订单</el-button>
+  </div>
+
+  <div class="cat-scroll" v-show="tab==='home'">
+    <el-tag :type="activeCat===''?'':'info'" class="cat-tag" @click="filterCat('')" size="large" round>全部</el-tag>
+    <el-tag v-for="c in categories" :key="c.id" :type="activeCat===String(c.id)?'':''" class="cat-tag" @click="filterCat(String(c.id))" size="large" round disable-transitions>{{c.name}}</el-tag>
+  </div>
+
+  <!-- home -->
+  <div class="product-grid" v-show="tab==='home'">
+    <div v-if="loading" style="grid-column:1/-1;text-align:center;padding:60px"><el-icon class="is-loading" :size="32"><svg viewBox="0 0 1024 1024"><path d="M512 64a448 448 0 110 896 448 448 0 010-896z"/></svg></el-icon></div>
+    <div v-else-if="!user" style="grid-column:1/-1;text-align:center;padding:60px;color:#999">
+      <div style="font-size:48px;margin-bottom:16px">🔒</div>
+      <div>请先登录查看商品</div>
+      <el-button type="success" size="small" round @click="openProfile" style="margin-top:12px">去登录</el-button>
+    </div>
+    <div v-else-if="!products.length" style="grid-column:1/-1;text-align:center;padding:60px;color:#999">
+      <div style="font-size:48px;margin-bottom:12px">📭</div>
+      {{activeCat?'该分类暂无商品':'暂无商品，敬请期待'}}
+    </div>
+    <div class="product-card" v-for="(p,i) in products" :key="p.id" :style="{animationDelay:i*0.04+'s'}" @click="addToCart(p)">
+      <div class="product-img" :style="{background:emoji(p.name,p.categoryId).bg}">{{emoji(p.name,p.categoryId).icon}}</div>
+      <div class="product-info">
+        <div class="product-name">{{p.name}}</div>
+        <div style="font-size:11px;color:#aaa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" v-if="p.description">{{p.description}}</div>
+        <div>
+          <span class="product-price">{{price(p)}}</span>
+          <span class="product-orig">{{(price(p)*1.3).toFixed(1)}}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- orders -->
+  <div v-show="tab==='orders'" style="padding-bottom:120px">
+    <div v-if="!user" style="text-align:center;padding:60px;color:#999">
+      <div style="font-size:48px;margin-bottom:12px">🔒</div>请先登录查看订单
+      <div><el-button type="success" size="small" round @click="openProfile" style="margin-top:12px">去登录</el-button></div>
+    </div>
+    <div v-else-if="ordersLoading" style="text-align:center;padding:60px"><el-icon class="is-loading" :size="32"><svg viewBox="0 0 1024 1024"><path d="M512 64a448 448 0 110 896 448 448 0 010-896z"/></svg></el-icon></div>
+    <div v-else-if="!orders.length" style="text-align:center;padding:60px;color:#999">
+      <div style="font-size:48px;margin-bottom:12px">📋</div>暂无订单记录
+    </div>
+    <div class="order-item" v-for="o in orders" :key="o.id">
+      <div class="order-header">
+        <span class="order-no">#{{(o.orderNo||'').substring(12)}}</span>
+        <el-tag :type="o.status===1||o.status===2||o.status===3?'success':o.status===4||o.status===5?'info':'warning'" size="small">{{statusLabel(o.status)}}</el-tag>
+      </div>
+      <div class="order-note">{{o.statusNote||''}}</div>
+      <div class="order-amount">{{(o.payAmount||0).toFixed(2)}}</div>
+      <div style="font-size:10px;color:#bbb;margin-top:4px">{{o.createTime||''}}</div>
+    </div>
+  </div>
+
+  <!-- cart bar -->
+  <div class="cart-bar" v-show="tab==='home'">
+    <div class="cart-icon" @click="showCart=true">🛒<el-badge :value="cartCount" :hidden="!cartCount"/></div>
+    <div class="cart-info"><div class="cart-total">{{cartTotal.toFixed(2)}}</div><div class="cart-hint">{{cartCount?`共${cartCount}件`:'选点好吃的吧~'}}</div></div>
+    <el-button type="warning" round @click="checkout" :disabled="!cartCount" size="large">去结算</el-button>
+  </div>
+
+  <div class="fab-coupon" v-show="tab==='home'">
+    <el-button type="danger" circle @click="openCouponCenter" size="large">🎫</el-button>
+  </div>
+
+  <!-- ====== dialogs ====== -->
+  <el-dialog v-model="showCart" title="🛒 购物车" :close-on-click-modal="true" destroy-on-close>
+    <div v-if="!cartCount" style="text-align:center;padding:40px;color:#999">购物车空空如也</div>
+    <div v-for="(item,id) in cart" :key="id" style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #eee">
+      <div style="width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0" :style="{background:item.emoji.bg}">{{item.emoji.icon}}</div>
+      <div style="flex:1"><div style="font-size:14px">{{item.spuName||item.sku.skuName}}</div><div style="color:#e84a3d;font-weight:600">¥{{(item.sku.price*item.qty).toFixed(2)}}</div></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <el-button circle size="small" @click="changeQty(item.sku.id,-1)">-</el-button><span>{{item.qty}}</span>
+        <el-button circle size="small" @click="changeQty(item.sku.id,1)">+</el-button>
+      </div>
+    </div>
+  </el-dialog>
+
+  <el-dialog v-model="showCouponCenter" title="🎫 领券中心" :close-on-click-modal="true" destroy-on-close @open="loadCoupons">
+    <div v-if="!user" style="text-align:center;padding:40px;color:#999">请先登录</div>
+    <div v-else-if="!couponTemplates.length" style="text-align:center;padding:40px;color:#999">暂无可领优惠券</div>
+    <div v-for="t in couponTemplates" :key="t.id" class="coupon-card" :class="{'claimed-card':t.claimed}" :style="{background:t.claimed?'#f9f9f9':'#fff8f0'}" @click="!t.claimed&&claimCoupon(t)">
+      <div class="c-emoji">{{couponIcon(t.type)}}</div>
+      <div class="c-info"><div class="c-name">{{t.name}}</div><div class="c-desc">{{couponTypeName(t.type)}} · {{t.threshold>0?'满¥'+t.threshold:'无门槛'}} · {{t.validDays}}天有效</div></div>
+      <el-tag :type="t.claimed?'info':'danger'" size="small">{{t.claimed?'已领':'立即领取'}}</el-tag>
+    </div>
+  </el-dialog>
+
+  <el-dialog v-model="showCouponSelect" title="选择优惠券" :close-on-click-modal="true" destroy-on-close @open="loadMyCouponsForSelect">
+    <div v-if="!myCoupons.length" style="text-align:center;padding:20px;color:#999">暂无可用优惠券<br><span style="font-size:12px;color:#07a86e;cursor:pointer" @click="showCouponSelect=false;openCouponCenter()">去领券中心</span></div>
+    <div v-for="c in myCoupons" :key="c.id" class="coupon-card" :class="{selected:selectedCouponId===c.id}" @click="selectedCouponId=(selectedCouponId===c.id?null:c.id);showCouponSelect=false">
+      <div class="c-emoji">💵</div>
+      <div class="c-info"><div class="c-name">{{c.template?.name||'优惠券'}}</div><div class="c-desc">{{c.template?.threshold>0?'满¥'+c.template.threshold:'无门槛'}} · 优惠¥{{c.template?.discountValue||0}}</div></div>
+      <span v-if="selectedCouponId===c.id" style="color:#07a86e">✓</span>
+    </div>
+  </el-dialog>
+
+  <el-dialog v-model="showConfirm" title="确认订单" :close-on-click-modal="true" destroy-on-close>
+    <div style="margin-bottom:12px;font-size:13px;color:#888">
+      📍 {{profile.name||'收货人'}} {{profile.phone||user?.phone}}<br>
+      <span style="font-size:12px">{{profile.address||'广州番禺区南村万博0101'}}</span>
+      <el-button text type="primary" size="small" @click="showConfirm=false;openProfile()">编辑</el-button>
+    </div>
+    <div v-for="(item,id) in cart" :key="id" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+      <span style="font-size:22px">{{item.emoji.icon}}</span><span style="flex:1">{{item.spuName}} ×{{item.qty}}</span><span style="color:#e84a3d">¥{{(item.sku.price*item.qty).toFixed(2)}}</span>
+    </div>
+    <div style="margin:8px 0;font-size:13px;cursor:pointer" @click="showCouponSelect=true">
+      🎫 优惠券 <span style="color:#ff6b35">{{selectedCouponId?'已选一张':'点击选择 >'}}</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin-top:12px"><span>实付</span><span style="color:#e84a3d">¥{{cartTotal.toFixed(2)}}</span></div>
+    <template #footer>
+      <el-button @click="showConfirm=false">取消</el-button>
+      <el-button type="warning" @click="submitOrder" :loading="submitting">确认下单</el-button>
+    </template>
+  </el-dialog>
+
+  <el-dialog v-model="showProfile" :title="user?'👤 个人资料':'👤 登录'" :close-on-click-modal="true" destroy-on-close>
+    <el-form v-if="!user" label-position="top">
+      <el-form-item label="手机号"><el-input v-model="loginForm.phone" placeholder="手机号"/></el-form-item>
+      <el-form-item label="密码"><el-input v-model="loginForm.pwd" type="password" placeholder="密码" show-password/></el-form-item>
+      <el-button type="success" @click="doLogin" style="width:100%" :loading="loginLoading">登录</el-button>
+      <div style="text-align:center;font-size:12px;color:#888;margin-top:8px">测试: 13800138000 / 123456</div>
+    </el-form>
+    <el-form v-else label-position="top">
+      <el-form-item label="昵称"><el-input v-model="profile.name" placeholder="昵称"/></el-form-item>
+      <el-form-item label="手机号"><el-input v-model="profile.phone" placeholder="手机号"/></el-form-item>
+      <el-form-item label="收货地址"><el-input v-model="profile.address" type="textarea" :rows="2" placeholder="收货地址"/></el-form-item>
+      <el-button type="success" @click="saveProfile" style="width:100%">保存</el-button>
+      <el-button @click="doReset" :loading="resetting" style="width:100%;margin-top:8px">🧹 重置测试数据</el-button>
+      <div style="display:flex;justify-content:center;margin-top:8px">
+        <el-popconfirm title="确定退出？购物车会清空" @confirm="doLogout">
+          <template #reference><el-button text style="color:#999">退出登录</el-button></template>
+        </el-popconfirm>
+      </div>
+    </el-form>
+  </el-dialog>
+</div>
+
+<script>
+const {createApp,ref,reactive,computed,watch,onMounted} = Vue
+
+createApp({
+  setup(){
+    const user = ref(null)
+    const tab = ref('home')
+    const activeCat = ref('')
+    const products = ref([])
+    const categories = ref([])
+    const loading = ref(false)
+    const cart = reactive({})
+    const selectedCouponId = ref(null)
+    const showCart = ref(false)
+    const showCouponCenter = ref(false)
+    const showCouponSelect = ref(false)
+    const showConfirm = ref(false)
+    const showProfile = ref(false)
+    const orders = ref([])
+    const ordersLoading = ref(false)
+    const myCoupons = ref([])
+    const couponTemplates = ref([])
+    const submitting = ref(false)
+    const loginLoading = ref(false)
+    const resetting = ref(false)
+    const pageReady = ref(false)
+
+    const token = ref(localStorage.getItem('token')||'')
+    const saved = localStorage.getItem('profile')
+    const profile = reactive(saved?JSON.parse(saved):{name:'',phone:'',address:'广州番禺区南村万博0101'})
+    const loginForm = reactive({phone:'13800138000',pwd:'123456'})
+
+    const cartCount = computed(()=>Object.values(cart).reduce((s,i)=>s+i.qty,0))
+    const cartTotal = computed(()=>Object.values(cart).reduce((s,i)=>s+parseFloat(i.sku.price||0)*i.qty,0))
+
+    const api = axios.create({baseURL:''})
+    api.interceptors.request.use(c=>{if(token.value)c.headers.Authorization='Bearer '+token.value;return c})
+
+    // ---- emoji ----
+    const emojiMap = {
+      '苹果':['🍎','linear-gradient(135deg,#ffe0e0,#ffcccc)'],'梨':['🍐','#f5f5dc'],'橙':['🍊','#fff0e0'],
+      '葡萄':['🍇','#f0e0ff'],'西兰花':['🥦','#e0f5e0'],'蔬菜':['🥬','#e8f5e0'],'核桃':['🥜','#f5e8d0'],
+      '坚果':['🥜','#f0e8d8'],'牛奶':['🥛','#e0e8ff'],'洗衣':['🧴','#e0e8ff'],'百货':['🧹','#f0f0f5'],
+      '零食':['🍿','#fff5e0'],'水果':['🍑','#ffe8e0'],'肉':['🥩','#ffe8e8']
+    }
+    const emoji = (name,catId)=>{
+      for(const[k,v]of Object.entries(emojiMap)) if(name.includes(k)) return {icon:v[0],bg:v[1]}
+      if([1,4,5].includes(catId)) return {icon:'🍑',bg:'#ffe8e0'}
+      if(catId==6) return {icon:'🥛',bg:'#e8f0ff'}
+      return {icon:'📦',bg:'#f0f0f0'}
+    }
+    const price = (p)=>p.skuList?.[0]?.price||'--'
+    const statusLabel = (s)=>['待支付','已支付','已发货','已完成','已取消','已退款'][s]||'未知'
+    const couponTypeName = (t)=>['','满减券','折扣券','运费券'][t]||'券'
+    const couponIcon = (t)=>['','💵','🏷️','🚚'][t]||'🎫'
+
+    // ---- init ----
+    onMounted(async()=>{
+      await loadCategories()
+      if(token.value){
+        try{const r=await api.get('/api/user/me');user.value=r.data.data}catch(e){token.value='';localStorage.removeItem('token')}
+      }
+      if(user.value){await loadProducts();doReset()}
+      pageReady.value=true
+    })
+
+    async function loadCategories(){
+      try{const r=await api.get('/api/product/category/tree');categories.value=flatten(r.data.data||[])}catch(e){}
+    }
+    function flatten(tree,r=[]){tree.forEach(c=>{r.push(c);if(c.children)flatten(c.children,r)});return r}
+
+    async function loadProducts(){
+      loading.value=true
+      try{
+        const url='/api/product/page?page=1&size=20'+(activeCat.value?'&categoryId='+activeCat.value:'')
+        const r=await api.get(url);products.value=r.data.data?.records||[]
+      }catch(e){products.value=[]}
+      finally{loading.value=false}
+    }
+    function filterCat(id){activeCat.value=id;loadProducts()}
+
+    async function loadOrders(){
+      if(!user.value) return
+      ordersLoading.value=true;tab.value='orders'
+      try{const r=await api.get('/api/order/page?page=1&size=50');orders.value=r.data.data?.records||[]}catch(e){orders.value=[]}
+      finally{ordersLoading.value=false}
+    }
+    function switchToOrders(){
+      if(!user.value){openProfile();return}
+      loadOrders()
+    }
+
+    async function loadCoupons(){
+      if(!user.value) return
+      try{
+        const[r1,r2]=await Promise.all([api.get('/api/coupon/template/page?page=1&size=20'),api.get('/api/coupon/available')])
+        const myIds=new Set((r2.data.data||[]).map(c=>c.couponTemplateId))
+        couponTemplates.value=(r1.data.data?.records||[]).map(t=>({...t,claimed:myIds.has(t.id)}))
+      }catch(e){}
+    }
+
+    async function loadMyCouponsForSelect(){
+      if(!user.value) return
+      try{
+        const r=await api.get('/api/coupon/available')
+        myCoupons.value=(r.data.data||[]).map(c=>({...c,template:couponTemplates.value.find(t=>t.id===c.couponTemplateId)}))
+      }catch(e){}
+    }
+
+    function openCouponCenter(){showCouponCenter.value=true}
+    function openProfile(){showProfile.value=true}
+
+    // ---- cart ----
+    function addToCart(p){
+      if(!user.value){openProfile();return}
+      const sku=p.skuList?.[0];if(!sku)return
+      if(!cart[sku.id]) cart[sku.id]={sku,qty:0,spuName:p.name,emoji:emoji(p.name,p.categoryId)}
+      cart[sku.id].qty++
+      ElMessage({message:'已加入购物车 🛒',type:'success',duration:1200,center:true})
+    }
+    function changeQty(skuId,d){
+      if(!cart[skuId])return
+      cart[skuId].qty+=d
+      if(cart[skuId].qty<=0) delete cart[skuId]
+    }
+
+    // ---- checkout ----
+    function checkout(){if(!cartCount.value)return;showConfirm.value=true}
+
+    async function submitOrder(){
+      if(!cartCount.value)return
+      submitting.value=true
+      try{
+        const body={
+          items:Object.values(cart).map(i=>({skuId:i.sku.id,quantity:i.qty})),
+          receiverName:profile.name||'收货人',receiverPhone:profile.phone||user.value.phone,
+          receiverAddress:profile.address||'广州番禺区南村万博0101',
+          idempotencyKey:'vue-'+Date.now()
+        }
+        if(selectedCouponId.value) body.couponId=selectedCouponId.value
+        const r=await api.post('/api/order/create',body)
+        if(r.data.code===200){
+          ElMessage({message:'下单成功！🎉',type:'success',center:true})
+          Object.keys(cart).forEach(k=>delete cart[k]);selectedCouponId.value=null;showConfirm.value=false
+          // 自动刷新订单列表，方便查看
+          setTimeout(()=>loadOrders(),500)
+        }else ElMessage({message:r.data.message||'下单失败',type:'error',center:true})
+      }catch(e){ElMessage({message:'网络错误，请重试',type:'error',center:true})}
+      finally{submitting.value=false}
+    }
+
+    // ---- coupon ----
+    async function claimCoupon(t){
+      if(t.claimed) return
+      try{
+        const r=await api.post('/api/coupon/receive',{couponTemplateId:t.id})
+        if(r.data.code===200){ElMessage({message:'领取成功！🎫',type:'success',center:true});await loadCoupons()}
+        else ElMessage({message:r.data.message||'领取失败',type:'warning',center:true})
+      }catch(e){ElMessage({message:'网络错误',type:'error',center:true})}
+    }
+
+    // ---- auth ----
+    async function doLogin(){
+      loginLoading.value=true
+      try{
+        const r=await axios.post('/api/user/login',{phone:loginForm.phone,password:loginForm.pwd})
+        if(r.data.code===200&&r.data.data){
+          token.value=r.data.data.accessToken;user.value={id:r.data.data.userId,nickname:r.data.data.nickname,phone:loginForm.phone}
+          localStorage.setItem('token',token.value)
+          profile.phone=loginForm.phone;profile.name=r.data.data.nickname||''
+          showProfile.value=false;await loadProducts()
+          doReset()
+          ElMessage({message:'登录成功！👋',type:'success',center:true})
+        }else ElMessage({message:r.data.message||'登录失败',type:'error',center:true})
+      }catch(e){ElMessage({message:'网络错误',type:'error',center:true})}
+      finally{loginLoading.value=false}
+    }
+    function saveProfile(){
+      localStorage.setItem('profile',JSON.stringify(profile))
+      showProfile.value=false;ElMessage({message:'已保存 ✅',type:'success',center:true})
+    }
+    async function doReset(){
+      resetting.value=true
+      try{await api.post('/api/dev/reset');loadProducts();loadOrders()}catch(e){}
+      finally{resetting.value=false}
+    }
+
+    function doLogout(){
+      token.value='';user.value=null;Object.keys(cart).forEach(k=>delete cart[k])
+      selectedCouponId.value=null;products.value=[];orders.value=[]
+      localStorage.removeItem('token');showProfile.value=false
+      ElMessage({message:'已退出',type:'info',center:true})
+    }
+
+    return {
+      user,tab,activeCat,products,categories,loading,cart,selectedCouponId,
+      showCart,showCouponCenter,showCouponSelect,showConfirm,showProfile,
+      orders,ordersLoading,myCoupons,couponTemplates,submitting,loginLoading,resetting,
+      token,profile,loginForm,
+      cartCount,cartTotal,emoji,price,statusLabel,couponTypeName,couponIcon,
+      filterCat,switchToOrders,addToCart,changeQty,checkout,submitOrder,
+      claimCoupon,doLogin,saveProfile,doLogout,doReset,
+      openCouponCenter,openProfile,loadCoupons,loadMyCouponsForSelect,loadOrders
+    }
+  }
+}).use(ElementPlus).mount('#app')
+</script>
+</body>
+</html>
